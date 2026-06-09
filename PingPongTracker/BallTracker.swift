@@ -1,6 +1,4 @@
 import AVFoundation
-import Vision
-import CoreImage
 import UIKit
 
 protocol BallTrackerDelegate: AnyObject {
@@ -14,9 +12,6 @@ class BallTracker: NSObject, ObservableObject {
     private let captureSession = AVCaptureSession()
     private let videoOutput = AVCaptureVideoDataOutput()
     private let processingQueue = DispatchQueue(label: "ball-tracking", qos: .userInteractive)
-
-    private var trackingRequest: VNTrackObjectRequest?
-    private var sequenceHandler = VNSequenceRequestHandler()
 
     private var previousPositions: [(point: CGPoint, time: TimeInterval)] = []
     private var lastBounceTime: TimeInterval = 0
@@ -69,7 +64,7 @@ class BallTracker: NSObject, ObservableObject {
         }
 
         if let connection = videoOutput.connection(with: .video) {
-            connection.videoOrientation = .landscapeRight
+            connection.videoRotationAngle = 0
         }
 
         try? camera.lockForConfiguration()
@@ -85,49 +80,6 @@ class BallTracker: NSObject, ObservableObject {
     }
 
     private func detectBall(in pixelBuffer: CVPixelBuffer) -> CGRect? {
-        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
-
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(ciImage, from: CGRect(x: 0, y: 0, width: width, height: height)) else {
-            return nil
-        }
-
-        let orangeLow = CIVector(x: 0.05, y: 0.5, z: 0.6, w: 1.0)
-        let orangeHigh = CIVector(x: 0.15, y: 1.0, z: 1.0, w: 1.0)
-        let whiteLow = CIVector(x: 0.0, y: 0.0, z: 0.85, w: 1.0)
-        let whiteHigh = CIVector(x: 1.0, y: 0.15, z: 1.0, w: 1.0)
-
-        let hsvImage = ciImage.applyingFilter("CIColorMatrix")
-
-        let request = VNDetectContoursRequest()
-        request.contrastAdjustment = 1.5
-        request.detectsDarkOnLight = false
-
-        let colorRequest = VNCoreMLRequest { _, _ in }
-
-        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
-
-        let circleRequest = VNDetectCirclesRequest()
-        circleRequest.minimumRadius = 0.005
-        circleRequest.maximumRadius = 0.05
-
-        do {
-            try handler.perform([circleRequest])
-            if let results = circleRequest.results, !results.isEmpty {
-                let best = results.first!
-                let center = best.center
-                let radius = best.radius
-                return CGRect(
-                    x: center.x - radius,
-                    y: center.y - radius,
-                    width: radius * 2,
-                    height: radius * 2
-                )
-            }
-        } catch {}
-
         return detectBallByColor(in: pixelBuffer)
     }
 
